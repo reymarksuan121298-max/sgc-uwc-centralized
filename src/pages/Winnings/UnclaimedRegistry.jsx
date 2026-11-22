@@ -15,7 +15,7 @@ import { getTicketTransId } from '../../utils/formatters';
 import CustomDatePicker from '../../components/common/CustomDatePicker';
 import ModernDropdown from '../../components/common/ModernDropdown';
 import { isSSRRole, isUnclaimedSpecialistRole, isAdminRole } from '../../utils/permissions';
-import { fetchAllIliganSupervisors, resolveSupervisorDisplayName, DEFAULT_SUPERVISOR_NAMES } from '../../services/supervisorService';
+import { fetchAllIliganSupervisors, fetchSupervisorsForSubOffice, resolveSupervisorDisplayName, DEFAULT_SUPERVISOR_NAMES } from '../../services/supervisorService';
 
 const SUPERVISOR_NAMES = DEFAULT_SUPERVISOR_NAMES;
 
@@ -156,12 +156,16 @@ export default function UnclaimedRegistry({
     ? selectedEndpointFilter.split('__')[0]
     : selectedEndpointFilter;
 
-  // Fetch supervisors for ILIGAN SET A (id=5, id=8) and SET B (id=7)
+  const selectedOfficeName = selectedEndpointFilter.includes('__')
+    ? selectedEndpointFilter.split('__')[1]
+    : (activeEndpoints.find(e => String(e.id) === String(selectedEndpointFilter))?.sub_office || '');
+
+  // Fetch supervisors scoped to selected sub-office (or all if filter is 'all')
   React.useEffect(() => {
     let isMounted = true;
     const loadSupervisors = async () => {
       try {
-        const fetched = await fetchAllIliganSupervisors(gatewayEndpoints);
+        const fetched = await fetchSupervisorsForSubOffice(selectedOfficeName, gatewayEndpoints);
         if (isMounted && fetched && Object.keys(fetched).length > 0) {
           setDynamicSupervisors(fetched);
         }
@@ -171,7 +175,7 @@ export default function UnclaimedRegistry({
     };
     loadSupervisors();
     return () => { isMounted = false; };
-  }, [gatewayEndpoints, selectedEndpointFilter]);
+  }, [gatewayEndpoints, selectedEndpointFilter, selectedOfficeName]);
 
   // 150ms Search Debounce to reduce rendering load during fast typing
   React.useEffect(() => {
@@ -362,7 +366,7 @@ export default function UnclaimedRegistry({
                     <div className="bg-slate-100 border-b border-slate-200 px-4 py-2.5 font-black text-[#002B66] text-xs uppercase tracking-wider font-mono flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 truncate">
                         <UserCheck size={14} className="text-[#002B66] shrink-0" />
-                        <span className="truncate">Supervisor: {resolveSupervisorDisplayName(userKey, dynamicSupervisors)}</span>
+                        <span className="truncate">Supervisor: {resolveSupervisorDisplayName(userKey, dynamicSupervisors, selectedOfficeName)}</span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-[10px] bg-blue-100 text-[#002B66] px-2 py-0.5 rounded shrink-0">{items.length} items</span>
@@ -660,7 +664,7 @@ export default function UnclaimedRegistry({
                     <div
                       className="bg-slate-100 px-4 py-2.5 font-black border-t border-slate-200 text-slate-900 text-xs font-mono flex items-center justify-between"
                     >
-                      <span className="uppercase font-sans tracking-wider text-[11px] text-[#002B66]">Subtotal - {resolveSupervisorDisplayName(userKey, dynamicSupervisors)}</span>
+                      <span className="uppercase font-sans tracking-wider text-[11px] text-[#002B66]">Subtotal - {resolveSupervisorDisplayName(userKey, dynamicSupervisors, selectedOfficeName)}</span>
                       <div className="flex items-center gap-4">
                         <span className="text-slate-700 font-bold">Bet: ₱{groupBetTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                         <span className="text-emerald-700 font-extrabold">Win: ₱{groupWinTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>

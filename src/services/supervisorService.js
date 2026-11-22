@@ -537,68 +537,34 @@ export function isAnyAllowedSupervisor(itemOrKey) {
     isMandaueOfficeAllowedSupervisor(itemOrKey);
 }
 
+// ─── Sub-Office Normalizer ──────────────────────────────────────────────────
 /**
- * Checks if a supervisor is allowed for a specific sub-office.
- * If office is not specified or 'ALL', checks if allowed in ANY recognized whitelist.
- * Restricts all unrelated supervisors.
- * @param {string|Object} itemOrKey
- * @param {string} officeName
- * @returns {boolean}
+ * Normalizes any sub-office string or alias into a canonical sub-office key.
+ * @param {string} office
+ * @returns {string}
  */
-export function isAllowedSupervisorForOffice(itemOrKey, officeName = '') {
-  if (!itemOrKey) return false;
-  const off = String(officeName || '').toLowerCase().trim();
-
-  if (off.includes('magsur') || (off.includes('maguindanao') && off.includes('sur'))) {
-    return isMagsurOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('awang') || off.includes('dos')) {
-    return isDosAwangOfficeAllowedSupervisor(itemOrKey);
-  }
-  if ((off.includes('south') && off.includes('upi')) || off.includes('southupi')) {
-    return isSouthUpiOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('north') && off.includes('upi')) {
-    return isNorthUpiOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('upi')) {
-    return isNorthUpiOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('kabuntalan')) {
-    return isNKabuntalanOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('landasan')) {
-    return isLandasanOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('parang')) {
-    return isParangOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('baloi')) {
-    return isBaloiOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('lala')) {
-    return isLalaOfficeAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('set a')) {
-    return isIliganSetAAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('set b')) {
-    return isIliganAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('iligan') || off.includes('ldn')) {
-    return isIliganAllowedSupervisor(itemOrKey) || isIliganSetAAllowedSupervisor(itemOrKey);
-  }
-  if (off.includes('mandaue')) {
-    return isMandaueOfficeAllowedSupervisor(itemOrKey);
-  }
-
-  // If sub-office is unknown, composite, or 'ALL', item must belong to AT LEAST ONE allowed office
-  return isAnyAllowedSupervisor(itemOrKey);
+export function normalizeSubOfficeName(office = '') {
+  const off = String(office || '').toLowerCase().trim();
+  if (!off || off === 'all' || off === 'central office') return 'ALL';
+  if (off.includes('mandaue')) return 'MANDAUE';
+  if (off.includes('lala')) return 'LALA';
+  if (off.includes('baloi')) return 'BALOI';
+  if (off.includes('set a')) return 'ILIGAN_SET_A';
+  if (off.includes('set b')) return 'ILIGAN_SET_B';
+  if (off.includes('iligan') || off.includes('ldn')) return 'ILIGAN';
+  if (off.includes('landasan')) return 'LANDASAN';
+  if (off.includes('parang')) return 'PARANG';
+  if (off.includes('kabuntalan')) return 'NKABUNTALAN';
+  if ((off.includes('south') && off.includes('upi')) || off.includes('southupi')) return 'SOUTH_UPI';
+  if (off.includes('north') && off.includes('upi') || off.includes('northupi') || off.includes('upi')) return 'NORTH_UPI';
+  if (off.includes('awang') || off.includes('dos')) return 'DOS_AWANG';
+  if (off.includes('magsur') || (off.includes('maguindanao') && off.includes('sur'))) return 'MAGSUR';
+  return off.toUpperCase();
 }
 
-// ─── Default name map (static fallback) ─────────────────────────────────────
-export const DEFAULT_SUPERVISOR_NAMES = {
-  // Standard Sub-Office Supervisors
+// ─── Partitioned Sub-Office Static Fallback Maps ────────────────────────────
+
+export const MANDAUE_STATIC_SUPERVISORS = {
   "spvr-arlfred": "ARLFRED SABERON",
   "spvr-raffy": "RAFFY BAGUIO",
   "spvr-roel": "ROEL CATALAN",
@@ -621,9 +587,10 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "28": "JED MELENDREZ",
   "29": "NYOR SESALDO",
   "30": "NARCISO TAGUD JR.",
-  "31": "MOLLY BATUBALANOS",
+  "31": "MOLLY BATUBALANOS"
+};
 
-  // Iligan Numeric IDs
+export const ILIGAN_SET_A_STATIC_SUPERVISORS = {
   "32": "EDGARDO CAINGLES JR.",
   "35": "FREXYNIES BACALSO",
   "36": "HECTOR CANDOLE",
@@ -632,8 +599,6 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "45": "EDMOND GONZAGA",
   "46": "STEVE RODRIGUEZ",
   "58": "NAVE XYRIL HOTILLA",
-
-  // Iligan Set A Supervisors (Official from API id=5 and id=8)
   "steverodriguez@gfldn": "STEVE RODRIGUEZ",
   "steverodriguez": "STEVE RODRIGUEZ",
   "joelordona@gfldn": "JOEL ORDONA",
@@ -666,9 +631,10 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "marlontautoan@gfldn": "MARLON TAUTOAN",
   "annesumile@gfldn": "ANNE SUMILE",
   "mubaraktomanor@gfldn": "MUBARAK RAMPAT TOMANOR",
-  "amirodingmaba@gfldn": "AMIRODING MABA",
+  "amirodingmaba@gfldn": "AMIRODING MABA"
+};
 
-  // Iligan Set B Supervisors (Official from API id=7)
+export const ILIGAN_SET_B_STATIC_SUPERVISORS = {
   "jasonmabini@gfldn": "JASON F. MABINI",
   "jasonmabini": "JASON F. MABINI",
   "jessentpizon@gfldn": "JESSENT M. PIZON",
@@ -682,9 +648,10 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "ivankennethg.agcopra@gfldn": "IVAN KENNETH G. AGCOPRA",
   "ivankennethg.agcopra": "IVAN KENNETH G. AGCOPRA",
   "coor@gfldn": "AGENTS UNDER COORDINATOR",
-  "coor": "AGENTS UNDER COORDINATOR",
+  "coor": "AGENTS UNDER COORDINATOR"
+};
 
-  // LALA Office Supervisors (Official from API id=2)
+export const LALA_STATIC_SUPERVISORS = {
   "archiefernandez@gfldn": "ARCHIE FERNANDEZ",
   "archiefernandez": "ARCHIE FERNANDEZ",
   "melvinlimbaga@gflfn": "MELVIN LIMBAGA",
@@ -733,9 +700,10 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "honeyclearlumantas@gfldn": "HONEY CLEAR LUMANTAS",
   "honeyclearlumantas": "HONEY CLEAR LUMANTAS",
   "kissiemontero@gfldn": "KISSIE MONTERO",
-  "kissiemontero": "KISSIE MONTERO",
+  "kissiemontero": "KISSIE MONTERO"
+};
 
-  // BALOI Office Supervisors (Official from API id=6)
+export const BALOI_STATIC_SUPERVISORS = {
   "jaysalac@gfldn": "JAY SALAC",
   "jaysalac": "JAY SALAC",
   "mapantasmala@gfldn": "MAPANTAS MALA",
@@ -755,74 +723,69 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "rielpizon@gfldn": "RIEL M. PIZON",
   "rielpizon": "RIEL M. PIZON",
   "jacksonlimpangog@gfldn": "JACKSON S. LIMPANGOG",
-  "jacksonlimpangog": "JACKSON S. LIMPANGOG",
+  "jacksonlimpangog": "JACKSON S. LIMPANGOG"
+};
 
-  // LANDASAN Office Supervisors
+export const LANDASAN_STATIC_SUPERVISORS = {
   "parang-spvr-nelson": "PARANG-SPVR-NELSON",
   "parang-spvr-nelson@gfldn": "PARANG-SPVR-NELSON",
   "spvr-nelson": "PARANG-SPVR-NELSON",
-  "nelson": "PARANG-SPVR-NELSON",
+  "nelson": "PARANG-SPVR-NELSON"
+};
 
-  // PARANG Sub-Office Supervisors
+export const PARANG_STATIC_SUPERVISORS = {
   "parang-spvr-rodelito": "PARANG-SPVR-RODELITO",
   "parang-spvr-rodelito@gfldn": "PARANG-SPVR-RODELITO",
   "spvr-rodelito": "PARANG-SPVR-RODELITO",
   "rodelito": "PARANG-SPVR-RODELITO",
-
   "parang-spvr-reymark": "PARANG-SPVR-REYMARK",
   "parang-spvr-reymark@gfldn": "PARANG-SPVR-REYMARK",
   "spvr-reymark": "PARANG-SPVR-REYMARK",
   "reymark": "PARANG-SPVR-REYMARK",
-
   "parang-spvr-jonathan": "PARANG-SPVR-JONATHAN",
   "parang-spvr-jonathan@gfldn": "PARANG-SPVR-JONATHAN",
   "spvr-jonathan": "PARANG-SPVR-JONATHAN",
-  "jonathan": "PARANG-SPVR-JONATHAN",
+  "jonathan": "PARANG-SPVR-JONATHAN"
+};
 
-  // N-KABUNTALAN Sub-Office Supervisors
+export const NKABUNTALAN_STATIC_SUPERVISORS = {
   "nkabuntalan-spvr-rowel": "NKABUNTALAN-SPVR-ROWEL",
   "nkabuntalan-spvr-rowel@gfldn": "NKABUNTALAN-SPVR-ROWEL",
   "n-kabuntalan-spvr-rowel": "NKABUNTALAN-SPVR-ROWEL",
   "n-kabuntalan-spvr-rowel@gfldn": "NKABUNTALAN-SPVR-ROWEL",
   "spvr-rowel": "NKABUNTALAN-SPVR-ROWEL",
-  "rowel": "NKABUNTALAN-SPVR-ROWEL",
+  "rowel": "NKABUNTALAN-SPVR-ROWEL"
+};
 
-  // NORTH UPI Sub-Office Supervisors
+export const NORTH_UPI_STATIC_SUPERVISORS = {
   "upi-spvr-joevert": "UPI-SPVR-JOEVERT",
   "upi-spvr-joevert@gfldn": "UPI-SPVR-JOEVERT",
   "spvr-joevert": "UPI-SPVR-JOEVERT",
   "joevert": "UPI-SPVR-JOEVERT",
-
   "upi-spvr-livelo": "UPI-SPVR-LIVELO",
   "upi-spvr-livelo@gfldn": "UPI-SPVR-LIVELO",
   "spvr-livelo": "UPI-SPVR-LIVELO",
   "livelo": "UPI-SPVR-LIVELO",
-
   "upi-spvr-armando": "UPI-SPVR-ARMANDO",
   "upi-spvr-armando@gfldn": "UPI-SPVR-ARMANDO",
   "spvr-armando": "UPI-SPVR-ARMANDO",
   "armando": "UPI-SPVR-ARMANDO",
-
   "upi-spvr-wilboren": "UPI-SPVR-WILBOREN",
   "upi-spvr-wilboren@gfldn": "UPI-SPVR-WILBOREN",
   "spvr-wilboren": "UPI-SPVR-WILBOREN",
   "wilboren": "UPI-SPVR-WILBOREN",
-
   "upi-spvr-pasawiran": "UPI-SPVR-PASAWIRAN",
   "upi-spvr-pasawiran@gfldn": "UPI-SPVR-PASAWIRAN",
   "spvr-pasawiran": "UPI-SPVR-PASAWIRAN",
   "pasawiran": "UPI-SPVR-PASAWIRAN",
-
   "dbs-spvr-kinimi-ago": "DBS-SPVR-KINIMI-AGO",
   "dbs-spvr-kinimi-ago@gfldn": "DBS-SPVR-KINIMI-AGO",
   "spvr-kinimi-ago": "DBS-SPVR-KINIMI-AGO",
   "kinimi-ago": "DBS-SPVR-KINIMI-AGO",
-
   "dbs-spvr-ago": "DBS-SPVR-AGO",
   "dbs-spvr-ago@gfldn": "DBS-SPVR-AGO",
   "spvr-ago": "DBS-SPVR-AGO",
   "ago": "DBS-SPVR-AGO",
-
   "upi-spvr-mosher/bai": "UPI-SPVR-MOSHER/BAI",
   "upi-spvr-mosher/bai@gfldn": "UPI-SPVR-MOSHER/BAI",
   "upi-spvr-mosher-bai": "UPI-SPVR-MOSHER/BAI",
@@ -832,81 +795,72 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "mosher/bai": "UPI-SPVR-MOSHER/BAI",
   "mosher-bai": "UPI-SPVR-MOSHER/BAI",
   "mosher": "UPI-SPVR-MOSHER/BAI",
-
   "upi-spvr-ken": "UPI-SPVR-KEN",
   "upi-spvr-ken@gfldn": "UPI-SPVR-KEN",
   "spvr-ken": "UPI-SPVR-KEN",
   "ken": "UPI-SPVR-KEN",
-
   "upi-spvr-galinato": "UPI-SPVR-GALINATO",
   "upi-spvr-galinato@gfldn": "UPI-SPVR-GALINATO",
   "spvr-galinato": "UPI-SPVR-GALINATO",
   "galinato": "UPI-SPVR-GALINATO",
-
   "upi-spvr-cedric": "UPI-SPVR-CEDRIC",
   "upi-spvr-cedric@gfldn": "UPI-SPVR-CEDRIC",
   "spvr-cedric": "UPI-SPVR-CEDRIC",
-  "cedric": "UPI-SPVR-CEDRIC",
+  "cedric": "UPI-SPVR-CEDRIC"
+};
 
-  // SOUTH UPI Sub-Office Supervisors
+export const SOUTH_UPI_STATIC_SUPERVISORS = {
   "upi-spvr-guiamad": "UPI-SPVR-GUIAMAD",
   "upi-spvr-guiamad@gfldn": "UPI-SPVR-GUIAMAD",
   "southupi-spvr-guiamad": "UPI-SPVR-GUIAMAD",
   "spvr-guiamad": "UPI-SPVR-GUIAMAD",
   "guiamad": "UPI-SPVR-GUIAMAD",
-
   "southupi-spvr-asrap": "SOUTHUPI-SPVR-ASRAP",
   "southupi-spvr-asrap@gfldn": "SOUTHUPI-SPVR-ASRAP",
   "upi-spvr-asrap": "SOUTHUPI-SPVR-ASRAP",
   "spvr-asrap": "SOUTHUPI-SPVR-ASRAP",
   "asrap": "SOUTHUPI-SPVR-ASRAP",
-
   "spvr-valdez-southupi": "SPVR-VALDEZ-SOUTHUPI",
   "spvr-valdez-southupi@gfldn": "SPVR-VALDEZ-SOUTHUPI",
   "southupi-spvr-valdez": "SPVR-VALDEZ-SOUTHUPI",
   "valdez-southupi": "SPVR-VALDEZ-SOUTHUPI",
   "spvr-valdez": "SPVR-VALDEZ-SOUTHUPI",
   "valdez": "SPVR-VALDEZ-SOUTHUPI",
-
   "southupi-spvr-lu": "SOUTHUPI-SPVR-LU",
   "southupi-spvr-lu@gfldn": "SOUTHUPI-SPVR-LU",
   "upi-spvr-lu": "SOUTHUPI-SPVR-LU",
   "spvr-lu": "SOUTHUPI-SPVR-LU",
   "lu": "SOUTHUPI-SPVR-LU",
-
   "southupi-spvr-roland": "SOUTHUPI-SPVR-ROLAND",
   "southupi-spvr-roland@gfldn": "SOUTHUPI-SPVR-ROLAND",
   "upi-spvr-roland": "SOUTHUPI-SPVR-ROLAND",
   "spvr-roland": "SOUTHUPI-SPVR-ROLAND",
   "roland": "SOUTHUPI-SPVR-ROLAND",
-
   "southupi-spvr-mark": "SOUTHUPI-SPVR-MARK",
   "southupi-spvr-mark@gfldn": "SOUTHUPI-SPVR-MARK",
   "upi-spvr-mark": "SOUTHUPI-SPVR-MARK",
   "spvr-mark": "SOUTHUPI-SPVR-MARK",
   "mark": "SOUTHUPI-SPVR-MARK",
-
   "southupi-spvr-rommel": "SOUTHUPI-SPVR-ROMMEL",
   "southupi-spvr-rommel@gfldn": "SOUTHUPI-SPVR-ROMMEL",
   "upi-spvr-rommel": "SOUTHUPI-SPVR-ROMMEL",
   "spvr-rommel": "SOUTHUPI-SPVR-ROMMEL",
-  "rommel": "SOUTHUPI-SPVR-ROMMEL",
+  "rommel": "SOUTHUPI-SPVR-ROMMEL"
+};
 
-  // DOS/AWANG SUB-OFFICE SUPERVISORS
+export const DOS_AWANG_STATIC_SUPERVISORS = {
   "dos/awang-spvr-ramsie": "DOS/AWANG-SPVR-RAMSIE",
   "dos-awang-spvr-ramsie": "DOS/AWANG-SPVR-RAMSIE",
   "dos/awang-spvr-ramsie@gfldn": "DOS/AWANG-SPVR-RAMSIE",
   "dos-awang-spvr-ramsie@gfldn": "DOS/AWANG-SPVR-RAMSIE",
   "spvr-ramsie": "DOS/AWANG-SPVR-RAMSIE",
   "ramsie": "DOS/AWANG-SPVR-RAMSIE",
-
   "dos/awang-spvr-norodin": "DOS/AWANG-SPVR-NORODIN",
   "dos-awang-spvr-norodin": "DOS/AWANG-SPVR-NORODIN",
   "dos/awang-spvr-norodin@gfldn": "DOS/AWANG-SPVR-NORODIN",
   "dos-awang-spvr-norodin@gfldn": "DOS/AWANG-SPVR-NORODIN",
   "spvr-norodin": "DOS/AWANG-SPVR-NORODIN",
   "norodin": "DOS/AWANG-SPVR-NORODIN",
-
   "dos/awang-spvr-jonny": "DOS/AWANG-SPVR-JONNY",
   "dos-awang-spvr-jonny": "DOS/AWANG-SPVR-JONNY",
   "dos/awang-spvr-jonny@gfldn": "DOS/AWANG-SPVR-JONNY",
@@ -917,136 +871,244 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   "spvr-johnny": "DOS/AWANG-SPVR-JONNY",
   "jonny": "DOS/AWANG-SPVR-JONNY",
   "johnny": "DOS/AWANG-SPVR-JONNY",
-
   "dos/awang-spvr-marlon": "DOS/AWANG-SPVR-MARLON",
   "dos-awang-spvr-marlon": "DOS/AWANG-SPVR-MARLON",
   "dos/awang-spvr-marlon@gfldn": "DOS/AWANG-SPVR-MARLON",
   "dos-awang-spvr-marlon@gfldn": "DOS/AWANG-SPVR-MARLON",
   "spvr-marlon": "DOS/AWANG-SPVR-MARLON",
-
   "dos/awang-spvr-harif": "DOS/AWANG-SPVR-HARIF",
   "dos-awang-spvr-harif": "DOS/AWANG-SPVR-HARIF",
   "dos/awang-spvr-harif@gfldn": "DOS/AWANG-SPVR-HARIF",
   "dos-awang-spvr-harif@gfldn": "DOS/AWANG-SPVR-HARIF",
   "spvr-harif": "DOS/AWANG-SPVR-HARIF",
-  "harif": "DOS/AWANG-SPVR-HARIF",
+  "harif": "DOS/AWANG-SPVR-HARIF"
+};
 
-  // MAGSUR SUB-OFFICE SUPERVISORS
+export const MAGSUR_STATIC_SUPERVISORS = {
   "ampatuan-spvr-bai": "AMPATUAN-SPVR-BAI",
   "ampatuan-spvr-bai@gfldn": "AMPATUAN-SPVR-BAI",
-
   "ampatuan-spvr-utto": "AMPATUAN-SPVR-UTTO",
   "ampatuan-spvr-utto@gfldn": "AMPATUAN-SPVR-UTTO",
-
   "ampatuan-spvr-teddy": "AMPATUAN-SPVR-TEDDY",
   "ampatuan-spvr-teddy@gfldn": "AMPATUAN-SPVR-TEDDY",
-
   "datupiang-spvr-pots3": "DATUPIANG-SPVR-POTS3",
   "datupiang-spvr-pots3@gfldn": "DATUPIANG-SPVR-POTS3",
-
   "das-spvr-brito": "DAS-SPVR-BRITO",
   "das-spvr-brito@gfldn": "DAS-SPVR-BRITO",
-
   "ampatuan-spvr-kauran": "AMPATUAN-SPVR-KAURAN",
   "ampatuan-spvr-kauran@gfldn": "AMPATUAN-SPVR-KAURAN",
-
   "das-spvr-jerao": "DAS-SPVR-JERAO",
   "das-spvr-jerao@gfldn": "DAS-SPVR-JERAO",
-
   "das-spvr-jerao-2": "DAS-SPVR-JERAO-2",
   "das-spvr-jerao-2@gfldn": "DAS-SPVR-JERAO-2",
-
   "ampatuan-spvr-kapinpilan": "AMPATUAN-SPVR-KAPINPILAN",
   "ampatuan-spvr-kapinpilan@gfldn": "AMPATUAN-SPVR-KAPINPILAN",
-
   "datupiang-spvr-pots": "DATUPIANG-SPVR-POTS",
   "datupiang-spvr-pots@gfldn": "DATUPIANG-SPVR-POTS",
-
   "shariffaguak-spvr-nasrin": "SHARIFFAGUAK-SPVR-NASRIN",
   "shariffaguak-spvr-nasrin@gfldn": "SHARIFFAGUAK-SPVR-NASRIN",
-
   "paglas-spvr-castaños": "PAGLAS-SPVR-CASTAÑOS",
   "paglas-spvr-castaños@gfldn": "PAGLAS-SPVR-CASTAÑOS",
   "paglas-spvr-castanos": "PAGLAS-SPVR-CASTAÑOS",
   "paglas-spvr-castanos@gfldn": "PAGLAS-SPVR-CASTAÑOS",
-
   "dos-spvr-albaser": "DOS-SPVR-ALBASER",
   "dos-spvr-albaser@gfldn": "DOS-SPVR-ALBASER",
-
   "paglas-spvr-madidis": "PAGLAS-SPVR-MADIDIS",
   "paglas-spvr-madidis@gfldn": "PAGLAS-SPVR-MADIDIS",
-
   "paglas-spvr-suit": "PAGLAS-SPVR-SUIT",
   "paglas-spvr-suit@gfldn": "PAGLAS-SPVR-SUIT",
-
   "datuhoffer-spvr-limpongo": "DATUHOFFER-SPVR-LIMPONGO",
   "datuhoffer-spvr-limpongo@gfldn": "DATUHOFFER-SPVR-LIMPONGO",
-
   "montawal-spvr-pots": "MONTAWAL-SPVR-POTS",
   "montawal-spvr-pots@gfldn": "MONTAWAL-SPVR-POTS",
-
   "pagalungan-spvr-pots": "PAGALUNGAN-SPVR-POTS",
   "pagalungan-spvr-pots@gfldn": "PAGALUNGAN-SPVR-POTS",
-
   "shariffaguak-spvr-resty": "SHARIFFAGUAK-SPVR-RESTY",
   "shariffaguak-spvr-resty@gfldn": "SHARIFFAGUAK-SPVR-RESTY",
-
   "shariffaguak-spvr-mike": "SHARIFFAGUAK-SPVR-MIKE",
   "shariffaguak-spvr-mike@gfldn": "SHARIFFAGUAK-SPVR-MIKE",
-
   "shariffaguak-spvr-madz": "SHARIFFAGUAK-SPVR-MADZ",
   "shariffaguak-spvr-madz@gfldn": "SHARIFFAGUAK-SPVR-MADZ",
-
   "shariffaguak-spvr-bai": "SHARIFFAGUAK-SPVR-BAI",
   "shariffaguak-spvr-bai@gfldn": "SHARIFFAGUAK-SPVR-BAI",
-
   "dalican-spvr-guiaman": "DALICAN-SPVR-GUIAMAN",
   "dalican-spvr-guiaman@gfldn": "DALICAN-SPVR-GUIAMAN",
-
   "das-spvr-utto": "DAS-SPVR-UTTO",
   "das-spvr-utto@gfldn": "DAS-SPVR-UTTO",
-
   "paglas-spvr-salbo": "PAGLAS-SPVR-SALBO",
   "paglas-spvr-salbo@gfldn": "PAGLAS-SPVR-SALBO",
-
   "das-spvr-bai": "DAS-SPVR-BAI",
   "das-spvr-bai@gfldn": "DAS-SPVR-BAI",
-
   "mamasapano-spvr-bai": "MAMASAPANO-SPVR-BAI",
   "mamasapano-spvr-bai@gfldn": "MAMASAPANO-SPVR-BAI",
-
   "mamasapano-spvr-alonto": "MAMASAPANO-SPVR-ALONTO",
   "mamasapano-spvr-alonto@gfldn": "MAMASAPANO-SPVR-ALONTO",
-
   "buluan-spvr-bai": "BULUAN-SPVR-BAI",
   "buluan-spvr-bai@gfldn": "BULUAN-SPVR-BAI",
-
   "buluan-spvr-jay": "BULUAN-SPVR-JAY",
   "buluan-spvr-jay@gfldn": "BULUAN-SPVR-JAY",
-
   "rajahbuayan-spvr-mamasahid": "RAJAHBUAYAN-SPVR-MAMASAHID",
   "rajahbuayan-spvr-mamasahid@gfldn": "RAJAHBUAYAN-SPVR-MAMASAHID",
-
   "rajahbuayan-spvr-bai": "RAJAHBUAYAN-SPVR-BAI",
   "rajahbuayan-spvr-bai@gfldn": "RAJAHBUAYAN-SPVR-BAI",
-
   "ampatuan-spvr-poblacion": "AMPATUAN-SPVR-POBLACION",
   "ampatuan-spvr-poblacion@gfldn": "AMPATUAN-SPVR-POBLACION",
-
   "datusaudi-spvr mahid-2": "DATUSAUDI-SPVR MAHID-2",
   "datusaudi-spvr-mahid-2": "DATUSAUDI-SPVR MAHID-2",
   "datusaudi-spvr-mahid-2@gfldn": "DATUSAUDI-SPVR MAHID-2",
-
   "datusaudi-spvr mahid": "DATUSAUDI-SPVR MAHID",
   "datusaudi-spvr-mahid": "DATUSAUDI-SPVR MAHID",
   "datusaudi-spvr-mahid@gfldn": "DATUSAUDI-SPVR MAHID",
-
   "datupiang-spvr-padjero": "DATUPIANG-SPVR-PADJERO",
   "datupiang-spvr-padjero@gfldn": "DATUPIANG-SPVR-PADJERO",
-
   "saidona-spvr-dali": "SAIDONA-SPVR-DALI",
   "saidona-spvr-dali@gfldn": "SAIDONA-SPVR-DALI"
 };
+
+/**
+ * Returns static supervisor name map strictly for a given sub-office.
+ * @param {string} subOffice
+ * @returns {Object}
+ */
+export function getStaticSupervisorsForSubOffice(subOffice = '') {
+  const norm = normalizeSubOfficeName(subOffice);
+  switch (norm) {
+    case 'MANDAUE':
+      return MANDAUE_STATIC_SUPERVISORS;
+    case 'ILIGAN_SET_A':
+      return ILIGAN_SET_A_STATIC_SUPERVISORS;
+    case 'ILIGAN_SET_B':
+      return ILIGAN_SET_B_STATIC_SUPERVISORS;
+    case 'ILIGAN':
+      return { ...ILIGAN_SET_A_STATIC_SUPERVISORS, ...ILIGAN_SET_B_STATIC_SUPERVISORS };
+    case 'LALA':
+      return LALA_STATIC_SUPERVISORS;
+    case 'BALOI':
+      return BALOI_STATIC_SUPERVISORS;
+    case 'LANDASAN':
+      return LANDASAN_STATIC_SUPERVISORS;
+    case 'PARANG':
+      return PARANG_STATIC_SUPERVISORS;
+    case 'NKABUNTALAN':
+      return NKABUNTALAN_STATIC_SUPERVISORS;
+    case 'NORTH_UPI':
+      return NORTH_UPI_STATIC_SUPERVISORS;
+    case 'SOUTH_UPI':
+      return SOUTH_UPI_STATIC_SUPERVISORS;
+    case 'DOS_AWANG':
+      return DOS_AWANG_STATIC_SUPERVISORS;
+    case 'MAGSUR':
+      return MAGSUR_STATIC_SUPERVISORS;
+    default:
+      return DEFAULT_SUPERVISOR_NAMES;
+  }
+}
+
+// ─── Default name map (static fallback across all offices) ───────────────────
+export const DEFAULT_SUPERVISOR_NAMES = {
+  ...MANDAUE_STATIC_SUPERVISORS,
+  ...ILIGAN_SET_A_STATIC_SUPERVISORS,
+  ...ILIGAN_SET_B_STATIC_SUPERVISORS,
+  ...LALA_STATIC_SUPERVISORS,
+  ...BALOI_STATIC_SUPERVISORS,
+  ...LANDASAN_STATIC_SUPERVISORS,
+  ...PARANG_STATIC_SUPERVISORS,
+  ...NKABUNTALAN_STATIC_SUPERVISORS,
+  ...NORTH_UPI_STATIC_SUPERVISORS,
+  ...SOUTH_UPI_STATIC_SUPERVISORS,
+  ...DOS_AWANG_STATIC_SUPERVISORS,
+  ...MAGSUR_STATIC_SUPERVISORS
+};
+
+/**
+ * Checks if a supervisor is allowed for a specific sub-office.
+ * If office is not specified or 'ALL', checks if allowed in ANY recognized whitelist.
+ * Restricts all unrelated supervisors.
+ * @param {string|Object} itemOrKey
+ * @param {string} officeName
+ * @returns {boolean}
+ */
+export function isAllowedSupervisorForOffice(itemOrKey, officeName = '') {
+  if (!itemOrKey) return false;
+  const off = String(officeName || '').toLowerCase().trim();
+
+  const candidates = typeof itemOrKey === 'object' && itemOrKey !== null
+    ? [
+      itemOrKey.supervisor,
+      itemOrKey.username,
+      typeof itemOrKey.user === 'object' ? (itemOrKey.user?.supervisor || itemOrKey.user?.username || itemOrKey.user?.name) : itemOrKey.user,
+      itemOrKey.supervisor_name,
+      itemOrKey.supervisorName,
+      itemOrKey.name,
+      itemOrKey.spvr
+    ].filter(v => v !== undefined && v !== null && typeof v !== 'object')
+     .map(s => String(s).toLowerCase().trim())
+     .filter(Boolean)
+    : [String(itemOrKey || '').toLowerCase().trim()].filter(Boolean);
+
+  const norm = normalizeSubOfficeName(officeName);
+  if (norm !== 'ALL') {
+    const staticDict = getStaticSupervisorsForSubOffice(norm);
+    if (staticDict) {
+      const vals = Object.values(staticDict).map(v => String(v).toLowerCase().trim());
+      const alphaVals = vals.map(v => v.replace(/[^a-z0-9]/g, ''));
+
+      for (const clean of candidates) {
+        const cleanAlpha = clean.replace(/[^a-z0-9]/g, '');
+        const prefix = clean.split('@')[0];
+        if (staticDict[clean] || staticDict[prefix]) return true;
+        if (vals.includes(clean)) return true;
+        if (alphaVals.includes(cleanAlpha)) return true;
+      }
+    }
+  }
+
+  if (off.includes('magsur') || (off.includes('maguindanao') && off.includes('sur'))) {
+    return isMagsurOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('awang') || off.includes('dos')) {
+    return isDosAwangOfficeAllowedSupervisor(itemOrKey);
+  }
+  if ((off.includes('south') && off.includes('upi')) || off.includes('southupi')) {
+    return isSouthUpiOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('north') && off.includes('upi')) {
+    return isNorthUpiOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('upi')) {
+    return isNorthUpiOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('kabuntalan')) {
+    return isNKabuntalanOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('landasan')) {
+    return isLandasanOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('parang')) {
+    return isParangOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('baloi')) {
+    return isBaloiOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('lala')) {
+    return isLalaOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('set a')) {
+    return isIliganSetAAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('set b')) {
+    return isIliganAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('iligan') || off.includes('ldn')) {
+    return isIliganAllowedSupervisor(itemOrKey) || isIliganSetAAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('mandaue')) {
+    return isMandaueOfficeAllowedSupervisor(itemOrKey);
+  }
+
+  // If sub-office is unknown, composite, or 'ALL', item must belong to AT LEAST ONE allowed office
+  return isAnyAllowedSupervisor(itemOrKey);
+}
 /**
  * Checks if a supervisor username/key belongs to the allowed ILIGAN SET B supervisors
  * @param {string} key
@@ -2095,22 +2157,174 @@ export async function fetchAllIliganSupervisors(gatewayEndpoints = []) {
   return promise;
 }
 
+/**
+ * Fetch supervisors scoped strictly to a specific sub-office.
+ * Avoids cross-office endpoint requests and prevents numeric ID collisions.
+ * @param {string} subOffice - Sub-office name or alias
+ * @param {Array} gatewayEndpoints - Active gateway endpoints
+ * @returns {Promise<Object>}
+ */
+export async function fetchSupervisorsForSubOffice(subOffice = '', gatewayEndpoints = []) {
+  const norm = normalizeSubOfficeName(subOffice);
+  switch (norm) {
+    case 'MANDAUE':
+      return fetchMandaueSupervisors(gatewayEndpoints);
+    case 'ILIGAN_SET_A':
+      return fetchIliganSetASupervisors(gatewayEndpoints);
+    case 'ILIGAN_SET_B':
+      return fetchIliganSupervisors(gatewayEndpoints);
+    case 'ILIGAN': {
+      const [setA, setB] = await Promise.all([
+        fetchIliganSetASupervisors(gatewayEndpoints),
+        fetchIliganSupervisors(gatewayEndpoints)
+      ]);
+      return { ...setB, ...setA };
+    }
+    case 'LALA':
+      return fetchLalaOfficeSupervisors(gatewayEndpoints);
+    case 'BALOI':
+      return fetchBaloiOfficeSupervisors(gatewayEndpoints);
+    case 'LANDASAN':
+      return fetchLandasanOfficeSupervisors(gatewayEndpoints);
+    case 'PARANG':
+      return fetchParangOfficeSupervisors(gatewayEndpoints);
+    case 'NKABUNTALAN':
+      return fetchNKabuntalanOfficeSupervisors(gatewayEndpoints);
+    case 'NORTH_UPI':
+      return fetchNorthUpiOfficeSupervisors(gatewayEndpoints);
+    case 'SOUTH_UPI':
+      return fetchSouthUpiOfficeSupervisors(gatewayEndpoints);
+    case 'DOS_AWANG':
+      return fetchDosAwangOfficeSupervisors(gatewayEndpoints);
+    case 'MAGSUR':
+      return fetchMagsurOfficeSupervisors(gatewayEndpoints);
+    case 'ALL':
+    default:
+      return fetchAllIliganSupervisors(gatewayEndpoints);
+  }
+}
+
 // ─── Display Name Resolution ──────────────────────────────────────────────────
 
 /**
- * Resolve display name for a supervisor key
+ * Resolve display name for a supervisor key, optionally scoped to a sub-office.
+ * When subOffice is supplied, prevents cross-office supervisor leakage and ID collisions.
  * @param {string} key - Supervisor username, ID, or handle
- * @param {Object} dynamicMap - Fetched supervisor dictionary
+ * @param {Object} dynamicMap - Fetched supervisor dictionary for this office
+ * @param {string} subOffice - Sub-office name
  * @returns {string}
  */
-export function resolveSupervisorDisplayName(key, dynamicMap = {}) {
+export function resolveSupervisorDisplayName(key, dynamicMap = {}, subOffice = '') {
   if (!key) return 'N/A';
   const cleanKey = String(key).trim().toLowerCase();
   const prefix = cleanKey.split('@')[0];
+  const withoutSpvr = cleanKey.replace(/^spvr-/, '');
+  const withSpvr = `spvr-${withoutSpvr}`;
+  const normOffice = normalizeSubOfficeName(subOffice);
+  const staticMap = getStaticSupervisorsForSubOffice(normOffice);
 
-  if (dynamicMap && dynamicMap[cleanKey]) return dynamicMap[cleanKey];
-  if (dynamicMap && dynamicMap[prefix]) return dynamicMap[prefix];
-  if (DEFAULT_SUPERVISOR_NAMES[cleanKey]) return DEFAULT_SUPERVISOR_NAMES[cleanKey];
-  if (DEFAULT_SUPERVISOR_NAMES[prefix]) return DEFAULT_SUPERVISOR_NAMES[prefix];
+  const lookupCandidate = (map) => {
+    if (!map || typeof map !== 'object') return null;
+    return map[cleanKey] || map[prefix] || map[withoutSpvr] || map[withSpvr] || null;
+  };
+
+  // 1. Dynamic Map check (from live gateway API endpoints for this office)
+  let candidate = lookupCandidate(dynamicMap);
+
+  // If candidate was found in dynamicMap, verify it belongs to this sub-office
+  if (candidate && normOffice !== 'ALL') {
+    if (!isAllowedSupervisorForOffice(candidate, normOffice)) {
+      // Foreign or clobbered supervisor entry in dynamicMap, ignore it!
+      candidate = null;
+    }
+  }
+
+  // 2. Static Map check strictly for this sub-office
+  if (!candidate) {
+    candidate = lookupCandidate(staticMap);
+  }
+
+  // 3. Validation: If candidate found and subOffice is specified, verify it belongs to this sub-office
+  if (candidate && normOffice !== 'ALL') {
+    if (isAllowedSupervisorForOffice(candidate, normOffice)) {
+      return candidate;
+    }
+    // Block foreign supervisor from another sub-office
+    candidate = null;
+  }
+
+  if (candidate) return candidate;
+
+  // 4. Global fallback ONLY if sub-office is 'ALL' or unknown
+  if (normOffice === 'ALL') {
+    const globalMatch = lookupCandidate(DEFAULT_SUPERVISOR_NAMES);
+    if (globalMatch) return globalMatch;
+  }
+
+  // 5. If key itself is already a formatted full name (not ID, not email, not spvr- handle)
+  if (!/^\d+$/.test(cleanKey) && !cleanKey.includes('@') && !cleanKey.startsWith('spvr-')) {
+    if (normOffice === 'ALL' || isAllowedSupervisorForOffice(key, normOffice)) {
+      return String(key).toUpperCase();
+    }
+  }
+
   return String(key).toUpperCase();
+}
+
+/**
+ * Robust resolution of Sales Supervisor for a ticket object, strictly scoped to the ticket's sub-office.
+ * @param {Object} ticket - Ticket / record object
+ * @param {Object} dynamicMap - Dynamic supervisors fetched for this office
+ * @param {string} officeName - Optional override of ticket's sub-office
+ * @returns {string|null}
+ */
+export function resolveSupervisorForTicket(ticket, dynamicMap = {}, officeName = '') {
+  if (!ticket) return null;
+  const subOffice = officeName || ticket.sub_office || ticket.subOffice || ticket.branch || '';
+
+  const matchSupervisorKey = (val) => {
+    if (!val) return null;
+    const str = String(val).trim();
+    if (!str || str.toLowerCase() === 'sales supervisor' || str.toLowerCase() === 'undefined' || str.toLowerCase() === 'null') {
+      return null;
+    }
+
+    const resolved = resolveSupervisorDisplayName(str, dynamicMap, subOffice);
+    if (resolved && resolved !== 'N/A' && !/^\d+$/.test(resolved) && !resolved.includes('@') && !resolved.toLowerCase().startsWith('spvr-')) {
+      if (!subOffice || isAllowedSupervisorForOffice(resolved, subOffice)) {
+        return resolved;
+      }
+    }
+
+    // If str is already an explicit name (not numeric ID, not email, not spvr- handle)
+    if (!/^\d+$/.test(str) && !str.includes('@') && !str.toLowerCase().startsWith('spvr-')) {
+      if (!subOffice || isAllowedSupervisorForOffice(str, subOffice)) {
+        return str.toUpperCase();
+      }
+    }
+
+    return null;
+  };
+
+  // Candidate 1: ticket.supervisor (numeric ID e.g. 7, 21, 35, 46, or email)
+  const supMatch = matchSupervisorKey(ticket.supervisor);
+  if (supMatch) return supMatch;
+
+  // Candidate 2: ticket.supervisor_name or ticket.supervisorName
+  const nameMatch = matchSupervisorKey(ticket.supervisor_name || ticket.supervisorName);
+  if (nameMatch) return nameMatch;
+
+  // Candidate 3: ticket.username (in STL LDN / Mandaue, username is often the supervisor account)
+  const usernameMatch = matchSupervisorKey(ticket.username);
+  if (usernameMatch) return usernameMatch;
+
+  // Candidate 4: ticket.user
+  const userMatch = matchSupervisorKey(typeof ticket.user === 'object' ? (ticket.user?.supervisor || ticket.user?.username || ticket.user?.name) : ticket.user);
+  if (userMatch) return userMatch;
+
+  // Candidate 5: ticket.signatories?.supervisor
+  const signatoriesMatch = matchSupervisorKey(ticket.signatories?.supervisor);
+  if (signatoriesMatch) return signatoriesMatch;
+
+  return null;
 }

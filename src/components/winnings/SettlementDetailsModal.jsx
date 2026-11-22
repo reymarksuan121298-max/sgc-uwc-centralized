@@ -1,7 +1,8 @@
 import {
   DEFAULT_SUPERVISOR_NAMES,
   resolveSupervisorDisplayName,
-  fetchAllIliganSupervisors
+  fetchSupervisorsForSubOffice,
+  resolveSupervisorForTicket
 } from '../../services/supervisorService';
 import { useEffect, useState, useMemo } from 'react';
 import { X, Printer, CheckCircle, CheckCircle2, Building2 } from 'lucide-react';
@@ -48,7 +49,9 @@ export default function SettlementDetailsModal({ isOpen, onClose, item, onDataUp
   const [subOfficeMeta, setSubOfficeMeta] = useState(() => systemService.resolveSubOfficeSync(targetSubOffice));
 
   // --- 3. Top-Level Effect Hooks (Run unconditionally on every render) ---
-  // Load live dynamic supervisors from gateway endpoints
+  const itemSubOffice = item?.sub_office || item?.subOffice || item?.branch || parsedTerms?.sub_office || '';
+
+  // Load live dynamic supervisors strictly scoped per sub-office
   useEffect(() => {
     let isMounted = true;
     const fetchSupervisors = async () => {
@@ -66,7 +69,7 @@ export default function SettlementDetailsModal({ isOpen, onClose, item, onDataUp
             }
           });
         }
-        const supervisors = await fetchAllIliganSupervisors(endpoints);
+        const supervisors = await fetchSupervisorsForSubOffice(itemSubOffice, endpoints);
         if (isMounted && supervisors && Object.keys(supervisors).length > 0) {
           setDynamicSupervisors(supervisors);
         }
@@ -77,7 +80,7 @@ export default function SettlementDetailsModal({ isOpen, onClose, item, onDataUp
     fetchSupervisors();
 
     return () => { isMounted = false; };
-  }, [isOpen]);
+  }, [isOpen, itemSubOffice]);
 
   // Load sibling same-transcode rows and all settlement payments linked to this agreement
   useEffect(() => {
@@ -233,68 +236,17 @@ export default function SettlementDetailsModal({ isOpen, onClose, item, onDataUp
     return `${year}-${month}-${day}`;
   };
 
-  // Robust resolution of Sales Supervisor using supervisorService
+  // Robust resolution of Sales Supervisor using supervisorService scoped strictly per sub-office
   const resolveSupervisorFullName = () => {
-    const matchSupervisor = (val) => {
-      if (!val) return null;
-      const str = String(val).trim();
-      if (!str || str.toLowerCase() === 'sales supervisor' || str.toLowerCase() === 'undefined' || str.toLowerCase() === 'null') {
-        return null;
-      }
-
-      const lower = str.toLowerCase();
-      const prefix = lower.split('@')[0];
-      const withoutSpvr = lower.replace(/^spvr-/, '');
-      const withSpvr = `spvr-${withoutSpvr}`;
-
-      // 1. Dynamic Map check (from live gateway API endpoints)
-      if (dynamicSupervisors) {
-        if (dynamicSupervisors[lower]) return dynamicSupervisors[lower];
-        if (dynamicSupervisors[prefix]) return dynamicSupervisors[prefix];
-        if (dynamicSupervisors[withoutSpvr]) return dynamicSupervisors[withoutSpvr];
-        if (dynamicSupervisors[withSpvr]) return dynamicSupervisors[withSpvr];
-      }
-
-      // 2. Static Map check (from DEFAULT_SUPERVISOR_NAMES)
-      if (DEFAULT_SUPERVISOR_NAMES[lower]) return DEFAULT_SUPERVISOR_NAMES[lower];
-      if (DEFAULT_SUPERVISOR_NAMES[prefix]) return DEFAULT_SUPERVISOR_NAMES[prefix];
-      if (DEFAULT_SUPERVISOR_NAMES[withoutSpvr]) return DEFAULT_SUPERVISOR_NAMES[withoutSpvr];
-      if (DEFAULT_SUPERVISOR_NAMES[withSpvr]) return DEFAULT_SUPERVISOR_NAMES[withSpvr];
-
-      // 3. Fallback resolution via resolveSupervisorDisplayName
-      const resolved = resolveSupervisorDisplayName(lower, dynamicSupervisors);
-      if (resolved && resolved !== 'N/A' && resolved.toLowerCase() !== lower && !/^\d+$/.test(resolved)) {
+    if (parsedTerms?.signatories?.supervisor && parsedTerms.signatories.supervisor.toLowerCase() !== 'sales supervisor') {
+      const resolved = resolveSupervisorDisplayName(parsedTerms.signatories.supervisor, dynamicSupervisors, itemSubOffice);
+      if (resolved && resolved !== 'N/A' && !/^\d+$/.test(resolved)) {
         return resolved;
       }
+    }
 
-      // 4. If str is already an explicit name (not numeric ID, not email, not spvr- handle)
-      if (!/^\d+$/.test(str) && !str.includes('@') && !str.toLowerCase().startsWith('spvr-')) {
-        return str.toUpperCase();
-      }
-
-      return null;
-    };
-
-    // Priority order for supervisor resolution:
-    // 1. Explicit signatory supervisor in settlement terms
-    const signatoryMatch = matchSupervisor(parsedTerms?.signatories?.supervisor);
-    if (signatoryMatch) return signatoryMatch;
-
-    // 2. Supervisor field on item (numeric ID or email/handle)
-    const itemSupervisorMatch = matchSupervisor(item?.supervisor);
-    if (itemSupervisorMatch) return itemSupervisorMatch;
-
-    // 3. Named supervisor on item
-    const supervisorNameMatch = matchSupervisor(item?.supervisor_name || item?.supervisorName);
-    if (supervisorNameMatch) return supervisorNameMatch;
-
-    // 4. Accountable username / supervisor handle
-    const usernameMatch = matchSupervisor(item?.username);
-    if (usernameMatch) return usernameMatch;
-
-    // 5. Nested signatories on item
-    const itemSignatoriesMatch = matchSupervisor(item?.signatories?.supervisor);
-    if (itemSignatoriesMatch) return itemSignatoriesMatch;
+    const ticketResolved = resolveSupervisorForTicket(item, dynamicSupervisors, itemSubOffice);
+    if (ticketResolved) return ticketResolved;
 
     return 'SALES SUPERVISOR';
   };

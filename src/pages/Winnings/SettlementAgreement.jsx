@@ -22,7 +22,11 @@ import { systemService } from '../../services/systemService';
 import {
   DEFAULT_SUPERVISOR_NAMES as SUPERVISORS,
   resolveSupervisorDisplayName,
-  fetchAllIliganSupervisors
+  fetchSupervisorsForSubOffice,
+  getStaticSupervisorsForSubOffice,
+  isAllowedSupervisorForOffice,
+  normalizeSubOfficeName,
+  resolveSupervisorForTicket
 } from '../../services/supervisorService';
 import ModernDropdown from '../../components/common/ModernDropdown';
 import TransactionSelectSearch from '../../components/winnings/TransactionSelectSearch';
@@ -479,8 +483,22 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
   // Stores user-edited schedule keyed to the active ticket signature; otherwise derives the default ₱500 schedule
   const [scheduleOverride, setScheduleOverride] = useState(null);
 
-  // Dynamic Supervisors from Supervisor Service
-  const [dynamicSupervisors, setDynamicSupervisors] = useState({});
+  // Resolve active bundled ticket group; fall back to first available bundled ticket before explicit selection
+  const normalizedSelectedTicketId = String(selectedTicketId || '').trim();
+  const matchedSelectedTicket = normalizedSelectedTicketId
+    ? bundledTickets.find(
+        (item) =>
+          getSettlementTranscodeKey(item) === normalizedSelectedTicketId ||
+          item.rawTranscodes?.includes(normalizedSelectedTicketId) ||
+          (item.transactionId || item.transId || item.receipt_no) === normalizedSelectedTicketId
+      ) || null
+    : null;
+  const selectedTicket = matchedSelectedTicket || (!normalizedSelectedTicketId ? bundledTickets[0] || null : null);
+
+  const ticketSubOffice = selectedTicket?.sub_office || selectedTicket?.subOffice || selectedTicket?.branch || (selectedSubOfficeFilter !== 'ALL' ? selectedSubOfficeFilter : (currentUser?.sub_office || 'Central Office'));
+
+  // Sub-Office Scoped Dynamic Supervisors Cache
+  const [supervisorsByOffice, setSupervisorsByOffice] = useState({});
 
   useEffect(() => {
     let isMounted = true;
@@ -498,9 +516,10 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
             }
           });
         }
-        const supervisors = await fetchAllIliganSupervisors(endpoints);
+        const normOffice = normalizeSubOfficeName(ticketSubOffice);
+        const supervisors = await fetchSupervisorsForSubOffice(normOffice, endpoints);
         if (isMounted && supervisors && Object.keys(supervisors).length > 0) {
-          setDynamicSupervisors(supervisors);
+          setSupervisorsByOffice(prev => ({ ...prev, [normOffice]: supervisors }));
         }
       } catch (err) {
         console.warn('Failed to load dynamic supervisors in SettlementAgreement:', err);
@@ -508,74 +527,12 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
     };
     loadSupervisors();
     return () => { isMounted = false; };
-  }, []);
+  }, [ticketSubOffice]);
 
-  // Robust resolution of Sales Supervisor using supervisorService
-  const resolveSupervisorForTicket = (ticket) => {
-    if (!ticket) return null;
-
-    const matchSupervisorKey = (val) => {
-      if (!val) return null;
-      const str = String(val).trim();
-      if (!str || str.toLowerCase() === 'sales supervisor' || str.toLowerCase() === 'undefined' || str.toLowerCase() === 'null') {
-        return null;
-      }
-
-      const lower = str.toLowerCase();
-      const prefix = lower.split('@')[0];
-      const withoutSpvr = lower.replace(/^spvr-/, '');
-      const withSpvr = `spvr-${withoutSpvr}`;
-
-      // 1. Dynamic Map check (from live gateway API endpoints)
-      if (dynamicSupervisors) {
-        if (dynamicSupervisors[lower]) return dynamicSupervisors[lower];
-        if (dynamicSupervisors[prefix]) return dynamicSupervisors[prefix];
-        if (dynamicSupervisors[withoutSpvr]) return dynamicSupervisors[withoutSpvr];
-        if (dynamicSupervisors[withSpvr]) return dynamicSupervisors[withSpvr];
-      }
-
-      // 2. Static Map check (from DEFAULT_SUPERVISOR_NAMES / SUPERVISORS)
-      if (SUPERVISORS[lower]) return SUPERVISORS[lower];
-      if (SUPERVISORS[prefix]) return SUPERVISORS[prefix];
-      if (SUPERVISORS[withoutSpvr]) return SUPERVISORS[withoutSpvr];
-      if (SUPERVISORS[withSpvr]) return SUPERVISORS[withSpvr];
-
-      // 3. Fallback resolution via resolveSupervisorDisplayName
-      const resolved = resolveSupervisorDisplayName(lower, dynamicSupervisors);
-      if (resolved && resolved !== 'N/A' && resolved.toLowerCase() !== lower && !/^\d+$/.test(resolved)) {
-        return resolved;
-      }
-
-      // 4. If str is already an explicit name (not numeric ID, not email, not spvr- handle)
-      if (!/^\d+$/.test(str) && !str.includes('@') && !str.toLowerCase().startsWith('spvr-')) {
-        return str.toUpperCase();
-      }
-
-      return null;
-    };
-
-    // Candidate 1: ticket.supervisor (numeric ID e.g. 7, 21, 35, 46, or email)
-    const supMatch = matchSupervisorKey(ticket.supervisor);
-    if (supMatch) return supMatch;
-
-    // Candidate 2: ticket.supervisor_name or ticket.supervisorName
-    const nameMatch = matchSupervisorKey(ticket.supervisor_name || ticket.supervisorName);
-    if (nameMatch) return nameMatch;
-
-    // Candidate 3: ticket.username (in STL LDN / Mandaue, username is often the supervisor account)
-    const usernameMatch = matchSupervisorKey(ticket.username);
-    if (usernameMatch) return usernameMatch;
-
-    // Candidate 4: ticket.user
-    const userMatch = matchSupervisorKey(typeof ticket.user === 'object' ? (ticket.user?.supervisor || ticket.user?.username || ticket.user?.name) : ticket.user);
-    if (userMatch) return userMatch;
-
-    // Candidate 5: ticket.signatories?.supervisor
-    const signatoriesMatch = matchSupervisorKey(ticket.signatories?.supervisor);
-    if (signatoriesMatch) return signatoriesMatch;
-
-    return null;
-  };
+  const dynamicSupervisors = useMemo(() => {
+    const normOffice = normalizeSubOfficeName(ticketSubOffice);
+    return supervisorsByOffice[normOffice] || {};
+  }, [supervisorsByOffice, ticketSubOffice]);
 
   // States for Editable Signatories
   const [hrManagerName, setHrManagerName] = useState('QUENNIE CAPUYAN');
@@ -587,18 +544,6 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
     }
     return 'SALES SUPERVISOR';
   });
-
-  // Resolve active bundled ticket group; fall back to first available bundled ticket before explicit selection
-  const normalizedSelectedTicketId = String(selectedTicketId || '').trim();
-  const matchedSelectedTicket = normalizedSelectedTicketId
-    ? bundledTickets.find(
-        (item) =>
-          getSettlementTranscodeKey(item) === normalizedSelectedTicketId ||
-          item.rawTranscodes?.includes(normalizedSelectedTicketId) ||
-          (item.transactionId || item.transId || item.receipt_no) === normalizedSelectedTicketId
-      ) || null
-    : null;
-  const selectedTicket = matchedSelectedTicket || (!normalizedSelectedTicketId ? bundledTickets[0] || null : null);
 
   const selectedTicketWinAmount = selectedTicket
     ? getWinAmount(selectedTicket)
@@ -618,10 +563,10 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
       : defaultSchedule;
   const { installmentsCount, customAmount, installments } = activeSchedule;
 
-  // Auto-update supervisorName based on selectedTicket's supervisor resolution
+  // Auto-update supervisorName based on selectedTicket's supervisor resolution strictly scoped per sub-office
   useEffect(() => {
     if (selectedTicket) {
-      const resolved = resolveSupervisorForTicket(selectedTicket);
+      const resolved = resolveSupervisorForTicket(selectedTicket, dynamicSupervisors, ticketSubOffice);
       if (resolved) {
         setSupervisorName(resolved);
       } else {
@@ -634,24 +579,32 @@ export default function SettlementAgreement({ filteredData = [], onSaveAgreement
         }
       }
     }
-  }, [selectedTicket, dynamicSupervisors, currentUser]);
+  }, [selectedTicket, dynamicSupervisors, ticketSubOffice, currentUser]);
 
   const availableSupervisorNames = useMemo(() => {
     const namesSet = new Set();
+    const staticMap = getStaticSupervisorsForSubOffice(ticketSubOffice);
+
+    // Dynamic supervisors allowed for this sub-office
     Object.values(dynamicSupervisors || {}).forEach(name => {
       if (name && typeof name === 'string' && name.length > 2 && !/^\d+$/.test(name)) {
-        namesSet.add(name.trim().toUpperCase());
+        if (isAllowedSupervisorForOffice(name, ticketSubOffice)) {
+          namesSet.add(name.trim().toUpperCase());
+        }
       }
     });
-    Object.values(SUPERVISORS || {}).forEach(name => {
-      if (name && typeof name === 'string' && name.length > 2 && !/^\d+$/.test(name)) {
-        namesSet.add(name.trim().toUpperCase());
-      }
-    });
-    return Array.from(namesSet).sort();
-  }, [dynamicSupervisors]);
 
-  const ticketSubOffice = selectedTicket?.sub_office || selectedTicket?.subOffice || selectedTicket?.branch || (selectedSubOfficeFilter !== 'ALL' ? selectedSubOfficeFilter : (currentUser?.sub_office || 'Central Office'));
+    // Static fallback supervisors allowed for this sub-office
+    Object.values(staticMap || {}).forEach(name => {
+      if (name && typeof name === 'string' && name.length > 2 && !/^\d+$/.test(name)) {
+        if (isAllowedSupervisorForOffice(name, ticketSubOffice)) {
+          namesSet.add(name.trim().toUpperCase());
+        }
+      }
+    });
+
+    return Array.from(namesSet).sort();
+  }, [dynamicSupervisors, ticketSubOffice]);
 
   // Reactive sub-office metadata resolution via centralized systemService
   const [resolvedOfficeMeta, setResolvedOfficeMeta] = useState(null);

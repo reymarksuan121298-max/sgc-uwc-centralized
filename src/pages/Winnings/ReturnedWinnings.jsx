@@ -18,7 +18,7 @@ import ModernDropdown from '../../components/common/ModernDropdown';
 import { superClean, getTicketTransId, generateRemittanceSerial, isEligibleForRemittanceProof, isInactiveTellerRecord, isPendingDeletionRecord, isEligibleDeletionAdjustmentItem } from '../../utils/formatters';
 import { isAdminRole, isSuperAdminRole, canApproveDeletionRequests, isSSRRole, isUnclaimedSpecialistRole } from '../../utils/permissions';
 
-import { DEFAULT_SUPERVISOR_NAMES } from '../../services/supervisorService';
+import { DEFAULT_SUPERVISOR_NAMES, resolveSupervisorDisplayName } from '../../services/supervisorService';
 
 const SUPERVISOR_NAMES = DEFAULT_SUPERVISOR_NAMES;
 
@@ -804,7 +804,7 @@ export default function ReturnedWinnings({
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
                               <UserCheck size={14} className={activeFilterTab === 'AUDIT_DELETED' ? "text-blue-600 shrink-0" : "text-emerald-600 shrink-0"} />
-                              <span>{activeFilterTab === 'AUDIT_DELETED' ? `REQUESTER / ACTOR: @${username}` : (SUPERVISOR_NAMES[username?.toLowerCase()] ? `SUPERVISOR: ${SUPERVISOR_NAMES[username?.toLowerCase()]}` : `SUPERVISOR: @${username}`)}</span>
+                              <span>{activeFilterTab === 'AUDIT_DELETED' ? `REQUESTER / ACTOR: @${username}` : `SUPERVISOR: ${resolveSupervisorDisplayName(username, {}, items[0]?.sub_office || items[0]?.subOffice || '')}`}</span>
                             </div>
                             <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-slate-300">
                               {items.length} records {activeFilterTab !== 'AUDIT_DELETED' && `(${unremittedInGroup.length} unremitted)`} • Subtotal: ₱{subtotalWin.toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -1034,7 +1034,7 @@ export default function ReturnedWinnings({
                   <div className="bg-slate-200 border border-slate-300 px-3 py-2 rounded-lg flex items-center justify-between text-xs font-bold text-[#003366] uppercase">
                     <div className="flex items-center gap-1.5 truncate">
                       <UserCheck size={14} className={activeFilterTab === 'AUDIT_DELETED' ? "text-blue-600 shrink-0" : "text-emerald-600 shrink-0"} />
-                      <span className="truncate">{activeFilterTab === 'AUDIT_DELETED' ? `@${username} (Audit)` : (SUPERVISOR_NAMES[username?.toLowerCase()] ? `SUPERVISOR: ${SUPERVISOR_NAMES[username?.toLowerCase()]}` : `SUPERVISOR: @${username}`)}</span>
+                      <span className="truncate">{activeFilterTab === 'AUDIT_DELETED' ? `@${username} (Audit)` : `SUPERVISOR: ${resolveSupervisorDisplayName(username, {}, items[0]?.sub_office || items[0]?.subOffice || '')}`}</span>
                     </div>
                     <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-slate-300 shrink-0">
                       {items.length} items
