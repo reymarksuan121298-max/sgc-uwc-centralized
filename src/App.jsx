@@ -942,8 +942,8 @@ export default function App() {
       }
 
       // ─── STAGE 2: Progressive Sync for Claimed Records (isClaim=1) ─────────────
-      // Syncs claimed tickets for the active date range in safe <= 30-day slices
-      // (Pre-empts upstream 500 crashes and avoids multi-year background floods)
+      // Syncs claimed tickets in safe <= 7-day slices with bounded concurrency and
+      // automatic bisection on HTTP 500 (prevents PHP 128MB OOM on high-volume gateways)
       (async () => {
         try {
           if (force) {
@@ -959,9 +959,10 @@ export default function App() {
             ? firstDayPrevMonth 
             : (parsedApiStart < firstDayPrevMonth ? parsedApiStart : firstDayPrevMonth);
 
-          // Also check returnedData: if any returned ticket has an earlier draw date, cover it
+          // Only extend lookback for returnedData rows that are still missing claimDate
           if (Array.isArray(returnedData) && returnedData.length > 0) {
             returnedData.forEach(r => {
+              if (r.claimDate) return;
               const dVal = r.drawDate || r.draw_date || r.created_at;
               if (dVal) {
                 const pDate = new Date(dVal);
@@ -979,7 +980,7 @@ export default function App() {
           const dateChunks = [];
           while (currentStart <= validEnd) {
             let chunkEnd = new Date(currentStart);
-            chunkEnd.setDate(chunkEnd.getDate() + 29);
+            chunkEnd.setDate(chunkEnd.getDate() + 6);
             if (chunkEnd > validEnd) chunkEnd = new Date(validEnd);
             dateChunks.push({
               from: getLocalDateString(currentStart),
@@ -989,42 +990,65 @@ export default function App() {
             currentStart.setDate(currentStart.getDate() + 1);
           }
 
-          const fetchClaimedPromises = endpointConfigs.flatMap((epMeta) => {
-            const endpoint = epMeta.isIliganEndpoint ? 'ldn' : (epMeta.cfg?.name || epMeta.cfg?.sub_office || 'mandaue').toLowerCase();
-            const endpointId = epMeta.cfg?.id || epMeta.cfg?.name || endpoint;
-            return dateChunks.map(async (chunk) => {
-              const chunkCacheKey = `${endpointId}_1_${chunk.from}_${chunk.to}`;
+          const parseLocalDateStr = (str) => {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+          };
 
-              // Check short-TTL in-memory cache to prevent duplicate live hits
-              const cacheHit = claimedChunkCacheRef.current.get(chunkCacheKey);
-              const cacheIsFresh = cacheHit && (Date.now() - cacheHit.ts) < CLAIMED_CHUNK_TTL_MS;
-              let rawArr = cacheIsFresh ? cacheHit.arr : null;
+          const fetchClaimedRange = async (epMeta, endpoint, endpointId, fromStr, toStr) => {
+            const chunkCacheKey = `${endpointId}_1_${fromStr}_${toStr}`;
+            const cacheHit = claimedChunkCacheRef.current.get(chunkCacheKey);
+            if (cacheHit && (Date.now() - cacheHit.ts) < CLAIMED_CHUNK_TTL_MS) {
+              return cacheHit.arr;
+            }
 
-              if (rawArr === null) {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 12000);
-                try {
-                  const res = await fetchUnclaimedReceiptsViaProxy({
-                    isClaim: 1,
-                    from: chunk.from,
-                    to: chunk.to,
-                    endpoint,
-                    targetUrl: epMeta.targetUrl,
-                    baseUrl: epMeta.cfg?.baseUrl,
-                    authHeader: epMeta.authHeader,
-                    signal: controller.signal
-                  });
-                  clearTimeout(timeoutId);
-                  if (!res.ok) return [];
-                  const result = await res.json();
-                  const deepData = result?.data?.data || result?.data || result;
-                  rawArr = Array.isArray(deepData) ? deepData : deepData && typeof deepData === 'object' ? [deepData] : [];
-                  claimedChunkCacheRef.current.set(chunkCacheKey, { ts: Date.now(), arr: rawArr });
-                } catch {
-                  clearTimeout(timeoutId);
-                  return [];
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            try {
+              const res = await fetchUnclaimedReceiptsViaProxy({
+                isClaim: 1,
+                from: fromStr,
+                to: toStr,
+                endpoint,
+                targetUrl: epMeta.targetUrl,
+                baseUrl: epMeta.cfg?.baseUrl,
+                authHeader: epMeta.authHeader,
+                signal: controller.signal
+              });
+              clearTimeout(timeoutId);
+
+              if (res.status >= 500 && fromStr < toStr) {
+                const startDate = parseLocalDateStr(fromStr);
+                const endDate = parseLocalDateStr(toStr);
+                const diffDays = Math.round((endDate.getTime() - startDate.getTime()) / 86400000);
+                if (diffDays >= 1) {
+                  const midDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + Math.floor(diffDays / 2));
+                  const nextDate = new Date(midDate.getFullYear(), midDate.getMonth(), midDate.getDate() + 1);
+                  const leftArr = await fetchClaimedRange(epMeta, endpoint, endpointId, fromStr, getLocalDateString(midDate));
+                  const rightArr = await fetchClaimedRange(epMeta, endpoint, endpointId, getLocalDateString(nextDate), toStr);
+                  const combined = [...leftArr, ...rightArr];
+                  claimedChunkCacheRef.current.set(chunkCacheKey, { ts: Date.now(), arr: combined });
+                  return combined;
                 }
               }
+
+              if (!res.ok) return [];
+              const result = await res.json();
+              const deepData = result?.data?.data || result?.data || result;
+              const rawArr = Array.isArray(deepData) ? deepData : deepData && typeof deepData === 'object' ? [deepData] : [];
+              claimedChunkCacheRef.current.set(chunkCacheKey, { ts: Date.now(), arr: rawArr });
+              return rawArr;
+            } catch {
+              clearTimeout(timeoutId);
+              return [];
+            }
+          };
+
+          const claimedTasks = endpointConfigs.flatMap((epMeta) => {
+            const endpoint = epMeta.isIliganEndpoint ? 'ldn' : (epMeta.cfg?.name || epMeta.cfg?.sub_office || 'mandaue').toLowerCase();
+            const endpointId = epMeta.cfg?.id || epMeta.cfg?.name || endpoint;
+            return dateChunks.map((chunk) => async () => {
+              const rawArr = await fetchClaimedRange(epMeta, endpoint, endpointId, chunk.from, chunk.to);
 
               const filtered = filterOfficeSupervisors(rawArr, epMeta);
               const endpointLabel = (epMeta.cfg?.sub_office || epMeta.cfg?.name || '').toLowerCase();
@@ -1065,8 +1089,24 @@ export default function App() {
             });
           });
 
-          const stage2Results = await Promise.allSettled(fetchClaimedPromises);
-          const claimedCombined = stage2Results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+          // Bounded concurrency worker pool (max 3 concurrent gateway requests)
+          const CLAIMED_CONCURRENCY = 3;
+          const stage2Values = new Array(claimedTasks.length);
+          let nextTaskIdx = 0;
+          const runWorker = async () => {
+            while (nextTaskIdx < claimedTasks.length) {
+              const currentIdx = nextTaskIdx++;
+              try {
+                stage2Values[currentIdx] = await claimedTasks[currentIdx]();
+              } catch {
+                stage2Values[currentIdx] = [];
+              }
+            }
+          };
+          await Promise.all(
+            Array.from({ length: Math.min(CLAIMED_CONCURRENCY, claimedTasks.length) }, () => runWorker())
+          );
+          const claimedCombined = stage2Values.flat();
 
           if (claimedCombined.length > 0) {
             // Auto-persist detected claim dates back into returned_winnings in Supabase & update local state
