@@ -118,12 +118,16 @@ export async function proxyFetch(targetUrl, options = {}) {
       }
       // 2. Supervisor Mappings
       else if (pathname.includes('supervisor') || (searchParams.has('type') && searchParams.get('type') === 'supervisor')) {
+        const customTarget = options.targetUrl || searchParams.get('targetUrl') || (urlStr.startsWith('http') && pathname.includes('supervisor') ? urlStr : '');
+        const customBase = options.baseUrl || searchParams.get('baseUrl') || (urlStr.startsWith('http') ? urlObj.origin : '');
         payload = {
           type: 'supervisor',
           id: searchParams.get('id') || '7',
           from: searchParams.get('from') || '',
           to: searchParams.get('to') || '',
-          endpoint: isLdn ? 'ldn' : 'mandaue'
+          endpoint: options.endpoint || searchParams.get('endpoint') || (isLdn ? 'ldn' : 'mandaue'),
+          targetUrl: customTarget,
+          baseUrl: customBase
         };
       }
       // 3. Save Commissions
@@ -329,11 +333,11 @@ export async function fetchUnclaimedReceiptsViaProxy({ isClaim = 0, from, to, en
 /**
  * Dedicated helper: Fetch Supervisor Mappings via Serverless Proxy
  */
-export async function fetchSupervisorViaProxy({ id = '7', from = '', to = '', endpoint = 'mandaue', authHeader, signal }) {
+export async function fetchSupervisorViaProxy({ id = '7', from = '', to = '', endpoint = 'mandaue', targetUrl = '', baseUrl = '', authHeader, signal }) {
   const dateParams = from ? `&from=${from}&to=${to || from}` : '';
   const isLdn = endpoint.toLowerCase().includes('ldn') || endpoint.toLowerCase().includes('iligan');
   const url = `/api/proxy?type=supervisor&id=${id}${dateParams}${isLdn ? '&endpoint=ldn' : ''}`;
-  return proxyFetch(url, { method: 'GET', authHeader, signal });
+  return proxyFetch(url, { method: 'GET', authHeader, signal, targetUrl, baseUrl, endpoint });
 }
 
 /**

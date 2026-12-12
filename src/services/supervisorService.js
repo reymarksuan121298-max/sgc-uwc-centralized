@@ -1260,6 +1260,7 @@ function getIliganAuthHeader(gatewayEndpoints = []) {
 
 // 10-Minute in-memory cache for supervisor endpoints
 const supervisorUrlCache = new Map();
+const supervisorUrlInFlight = new Map();
 const SUPERVISOR_CACHE_TTL = 10 * 60 * 1000;
 
 /**
@@ -1286,89 +1287,90 @@ async function fetchSupervisorsFromUrls(urls, authHeader, allowFn = null) {
   const merged = {};
   const now = Date.now();
 
+  const applyRawList = (rawList) => {
+    (rawList || []).forEach(item => {
+      if (!item) return;
+      const name = (
+        item.name || item.fullName || item.full_name ||
+        item.supervisor_name || item.username || ''
+      ).trim().toUpperCase();
+
+      const username = (item.username || item.email || '').trim().toLowerCase();
+
+      if (allowFn) {
+        const allowed = allowFn(item) || (username ? allowFn(username) : false) || (name ? allowFn(name) : false);
+        if (!allowed) return;
+      }
+
+      if (name) {
+        if (item.id !== undefined && item.id !== null) {
+          merged[String(item.id).toLowerCase()] = name;
+        }
+        if (username) {
+          merged[username] = name;
+          merged[username.split('@')[0]] = name;
+        }
+        if (item.code) {
+          merged[String(item.code).toLowerCase()] = name;
+        }
+      }
+    });
+  };
+
   await Promise.all(
     urls.map(async (url) => {
+      const cacheKey = `${url}::${authHeader || ''}`;
       try {
-        const cached = supervisorUrlCache.get(url);
+        const cached = supervisorUrlCache.get(cacheKey);
         if (cached && (now - cached.timestamp) < SUPERVISOR_CACHE_TTL) {
-          const rawList = cached.data || [];
-          rawList.forEach(item => {
-            if (!item) return;
-            const name = (
-              item.name || item.fullName || item.full_name ||
-              item.supervisor_name || item.username || ''
-            ).trim().toUpperCase();
-            const username = (item.username || item.email || '').trim().toLowerCase();
-            if (allowFn) {
-              const allowed = allowFn(item) || (username ? allowFn(username) : false) || (name ? allowFn(name) : false);
-              if (!allowed) return;
-            }
-            if (name) {
-              if (item.id !== undefined && item.id !== null) merged[String(item.id).toLowerCase()] = name;
-              if (username) {
-                merged[username] = name;
-                merged[username.split('@')[0]] = name;
+          applyRawList(cached.data);
+          return;
+        }
+
+        let inFlight = supervisorUrlInFlight.get(cacheKey);
+        if (!inFlight) {
+          inFlight = (async () => {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 6000);
+            try {
+              const res = await proxyFetch(url, { method: 'GET', headers, signal: controller.signal });
+              clearTimeout(timeoutId);
+
+              if (!res.ok) {
+                // Cache empty result on 401/403/errors to prevent repeated API flooding
+                supervisorUrlCache.set(cacheKey, { timestamp: Date.now(), data: [] });
+                return [];
               }
-              if (item.code) merged[String(item.code).toLowerCase()] = name;
+
+              const json = await res.json();
+              const rawList = Array.isArray(json)
+                ? json
+                : Array.isArray(json?.data)
+                  ? json.data
+                  : Array.isArray(json?.supervisors)
+                    ? json.supervisors
+                    : json?.data && typeof json.data === 'object'
+                      ? [json.data]
+                      : [];
+
+              supervisorUrlCache.set(cacheKey, { timestamp: Date.now(), data: rawList });
+              return rawList;
+            } catch {
+              clearTimeout(timeoutId);
+              // Cache error state with timestamp so failed URLs are not constantly hammered
+              supervisorUrlCache.set(cacheKey, { timestamp: Date.now(), data: [] });
+              return [];
+            } finally {
+              supervisorUrlInFlight.delete(cacheKey);
             }
-          });
-          return;
+          })();
+          supervisorUrlInFlight.set(cacheKey, inFlight);
         }
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
-        const res = await proxyFetch(url, { method: 'GET', headers, signal: controller.signal });
-        clearTimeout(timeoutId);
-
-        if (!res.ok) {
-          // Cache empty result on 401/403/errors to prevent repeated API flooding
-          supervisorUrlCache.set(url, { timestamp: now, data: [] });
-          return;
-        }
-
-        const json = await res.json();
-        const rawList = Array.isArray(json)
-          ? json
-          : Array.isArray(json?.data)
-            ? json.data
-            : Array.isArray(json?.supervisors)
-              ? json.supervisors
-              : json?.data && typeof json.data === 'object'
-                ? [json.data]
-                : [];
-
-        supervisorUrlCache.set(url, { timestamp: now, data: rawList });
-
-        rawList.forEach(item => {
-          if (!item) return;
-          const name = (
-            item.name || item.fullName || item.full_name ||
-            item.supervisor_name || item.username || ''
-          ).trim().toUpperCase();
-
-          const username = (item.username || item.email || '').trim().toLowerCase();
-
-          if (allowFn) {
-            const allowed = allowFn(item) || (username ? allowFn(username) : false) || (name ? allowFn(name) : false);
-            if (!allowed) return;
-          }
-
-          if (name) {
-            if (item.id !== undefined && item.id !== null) {
-              merged[String(item.id).toLowerCase()] = name;
-            }
-            if (username) {
-              merged[username] = name;
-              merged[username.split('@')[0]] = name;
-            }
-            if (item.code) {
-              merged[String(item.code).toLowerCase()] = name;
-            }
-          }
-        });
+        const rawList = await inFlight;
+        applyRawList(rawList);
       } catch {
-        // Cache error state with timestamp so failed URLs are not constantly hammered
-        supervisorUrlCache.set(url, { timestamp: now, data: [] });
+        supervisorUrlCache.set(cacheKey, { timestamp: Date.now(), data: [] });
       }
     })
   );
@@ -1532,7 +1534,6 @@ export async function fetchLandasanOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = landasanEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1584,7 +1585,6 @@ export async function fetchParangOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = parangEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1646,7 +1646,6 @@ export async function fetchNKabuntalanOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = nkabuntalanEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1700,7 +1699,6 @@ export async function fetchNorthUpiOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = upiEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1809,7 +1807,6 @@ export async function fetchSouthUpiOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = southUpiEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1896,7 +1893,6 @@ export async function fetchDosAwangOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = dosAwangEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,
@@ -1979,7 +1975,6 @@ export async function fetchMagsurOfficeSupervisors(gatewayEndpoints = []) {
     const baseUrl = magsurEp.baseUrl.replace(/\/+$/, '');
     dynamicMap = await fetchSupervisorsFromUrls(
       [
-        `${baseUrl}/api/accountant/supervisor`,
         `${baseUrl}/api/accountant/supervisor?id=1`,
         `${baseUrl}/api/accountant/supervisor?id=2`,
         `${baseUrl}/api/accountant/supervisor?id=3`,

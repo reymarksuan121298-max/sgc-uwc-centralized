@@ -123,11 +123,26 @@ export default async function handler(req, res) {
       const endpoint = (query.endpoint || body.endpoint || '').toLowerCase();
       const from = query.from || body.from || '';
       const to = query.to || body.to || '';
-      const isLdn = endpoint.includes('ldn') || endpoint.includes('iligan');
-      const baseUrl = isLdn ? DEFAULT_LDN_BASE : DEFAULT_MANDAUE_BASE;
+      const customTarget = query.targetUrl || body.targetUrl || '';
+      const customBaseUrl = query.baseUrl || body.baseUrl || '';
       const dateParams = from ? `&from=${from}&to=${to || from}` : '';
-      targetUrl = `${baseUrl}/api/accountant/supervisor?id=${id}${dateParams}`;
+
+      if (customTarget) {
+        const hasQuery = customTarget.includes('?');
+        const hasId = /[?&]id=/.test(customTarget);
+        const withId = hasId ? customTarget : `${customTarget}${hasQuery ? '&' : '?'}id=${id}`;
+        targetUrl = dateParams && !/[?&]from=/.test(withId) ? `${withId}${dateParams}` : withId;
+      } else if (customBaseUrl) {
+        const cleanBase = customBaseUrl.trim().replace(/\/+$/, '');
+        targetUrl = `${cleanBase}/api/accountant/supervisor?id=${id}${dateParams}`;
+      } else {
+        const isLdn = endpoint.includes('ldn') || endpoint.includes('iligan');
+        const baseUrl = isLdn ? DEFAULT_LDN_BASE : DEFAULT_MANDAUE_BASE;
+        targetUrl = `${baseUrl}/api/accountant/supervisor?id=${id}${dateParams}`;
+      }
+
       if (!authHeader) {
+        const isLdn = endpoint.includes('ldn') || endpoint.includes('iligan') || targetUrl.includes('stl-ldn-api');
         authHeader = isLdn ? DEFAULT_LDN_TOKEN : DEFAULT_MANDAUE_TOKEN;
       }
       targetMethod = 'GET';
