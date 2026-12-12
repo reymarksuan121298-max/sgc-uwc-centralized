@@ -515,6 +515,62 @@ export function isMandaueOfficeAllowedSupervisor(itemOrKey) {
   });
 }
 
+// ─── COTABATO OFFICE ALLOWED SUPERVISORS (stl-cotabato-api.com) ──────────────
+export const COTABATO_OFFICE_ALLOWED_SUPERVISORS = [
+  "spvr-cesar-cotabato",
+  "spvr-sailani-cotabato",
+  "spvr-felipe-cotabato",
+  "spvr-robertson-cotabato",
+  "spvr-allan-cotabato",
+  "spvr-jonas-cotabato",
+  "spvr-mackleen-cotabato",
+  "spvr-faisal-cotabato",
+  "spvr-howard-cotabato",
+  "spvr-liza-cotabato",
+  "spvr-jo-ud-cotabato",
+  "spvr-jonathan-cotabato",
+  "spvr-majid-cotabato",
+  "spvr-tano-cotabato",
+  "spvr-jessie-cotabato"
+];
+
+/**
+ * Checks if a supervisor belongs to COTABATO OFFICE (Imperial / stl-cotabato-api.com).
+ * @param {string|Object} itemOrKey
+ * @returns {boolean}
+ */
+export function isCotabatoOfficeAllowedSupervisor(itemOrKey) {
+  if (!itemOrKey) return false;
+  const candidates = typeof itemOrKey === 'object'
+    ? [
+      itemOrKey.supervisor,
+      itemOrKey.username,
+      typeof itemOrKey.user === 'object' ? (itemOrKey.user?.supervisor || itemOrKey.user?.username || itemOrKey.user?.name) : itemOrKey.user,
+      itemOrKey.supervisor_name,
+      itemOrKey.supervisorName,
+      itemOrKey.spvr
+    ].filter(v => v !== undefined && v !== null && typeof v !== 'object')
+     .map(s => String(s).toLowerCase().trim())
+     .filter(Boolean)
+    : [String(itemOrKey).toLowerCase().trim()].filter(Boolean);
+
+  return candidates.some(clean => {
+    if (clean.includes('-cotabato') || clean.endsWith('cotabato')) return true;
+    const cleanAlpha = clean.replace(/[^a-z0-9]/g, '');
+    if (COTABATO_STATIC_SUPERVISORS[clean] || COTABATO_STATIC_SUPERVISORS[clean.split('@')[0]]) {
+      return true;
+    }
+    const staticVals = Object.values(COTABATO_STATIC_SUPERVISORS).map(v => v.toLowerCase());
+    if (staticVals.includes(clean) || staticVals.some(v => v.replace(/[^a-z0-9]/g, '') === cleanAlpha)) {
+      return true;
+    }
+    return COTABATO_OFFICE_ALLOWED_SUPERVISORS.some(allowed => {
+      const a = allowed.toLowerCase();
+      return clean === a || clean.startsWith(a);
+    });
+  });
+}
+
 /**
  * Checks if a supervisor belongs to ANY recognized sub-office whitelist.
  * Restricts all unrelated supervisors across the entire system.
@@ -523,7 +579,8 @@ export function isMandaueOfficeAllowedSupervisor(itemOrKey) {
  */
 export function isAnyAllowedSupervisor(itemOrKey) {
   if (!itemOrKey) return false;
-  return isLandasanOfficeAllowedSupervisor(itemOrKey) ||
+  return isCotabatoOfficeAllowedSupervisor(itemOrKey) ||
+    isLandasanOfficeAllowedSupervisor(itemOrKey) ||
     isParangOfficeAllowedSupervisor(itemOrKey) ||
     isNKabuntalanOfficeAllowedSupervisor(itemOrKey) ||
     isNorthUpiOfficeAllowedSupervisor(itemOrKey) ||
@@ -559,6 +616,7 @@ export function normalizeSubOfficeName(office = '') {
   if (off.includes('north') && off.includes('upi') || off.includes('northupi') || off.includes('upi')) return 'NORTH_UPI';
   if (off.includes('awang') || off.includes('dos')) return 'DOS_AWANG';
   if (off.includes('magsur') || (off.includes('maguindanao') && off.includes('sur'))) return 'MAGSUR';
+  if (off.includes('cotabato')) return 'COTABATO';
   return off.toUpperCase();
 }
 
@@ -965,6 +1023,24 @@ export const MAGSUR_STATIC_SUPERVISORS = {
   "saidona-spvr-dali@gfldn": "SAIDONA-SPVR-DALI"
 };
 
+export const COTABATO_STATIC_SUPERVISORS = {
+  "spvr-cesar-cotabato": "CESAR RAGADIO",
+  "spvr-sailani-cotabato": "SAILANI CAWASATIG",
+  "spvr-felipe-cotabato": "FELIPE PANUNTUNGAN",
+  "spvr-robertson-cotabato": "ROBERTSON BASALO",
+  "spvr-allan-cotabato": "ALLAN DIMATINGKAL",
+  "spvr-jonas-cotabato": "JONAS GUIAMAD",
+  "spvr-mackleen-cotabato": "NOV-MACKLEEN L. SIBAL",
+  "spvr-faisal-cotabato": "FAISAL ABPI",
+  "spvr-howard-cotabato": "HOWARD WYNN OMANDAM",
+  "spvr-liza-cotabato": "LIZA C. REYES",
+  "spvr-jo-ud-cotabato": "JONATHAN/MAS-UD",
+  "spvr-jonathan-cotabato": "JONATHAN STA. CRUZ",
+  "spvr-majid-cotabato": "MAJID A. UNDAN",
+  "spvr-tano-cotabato": "JM TANO",
+  "spvr-jessie-cotabato": "JESSIE ASTROLOGO"
+};
+
 /**
  * Returns static supervisor name map strictly for a given sub-office.
  * @param {string} subOffice
@@ -999,6 +1075,8 @@ export function getStaticSupervisorsForSubOffice(subOffice = '') {
       return DOS_AWANG_STATIC_SUPERVISORS;
     case 'MAGSUR':
       return MAGSUR_STATIC_SUPERVISORS;
+    case 'COTABATO':
+      return COTABATO_STATIC_SUPERVISORS;
     default:
       return DEFAULT_SUPERVISOR_NAMES;
   }
@@ -1017,7 +1095,8 @@ export const DEFAULT_SUPERVISOR_NAMES = {
   ...NORTH_UPI_STATIC_SUPERVISORS,
   ...SOUTH_UPI_STATIC_SUPERVISORS,
   ...DOS_AWANG_STATIC_SUPERVISORS,
-  ...MAGSUR_STATIC_SUPERVISORS
+  ...MAGSUR_STATIC_SUPERVISORS,
+  ...COTABATO_STATIC_SUPERVISORS
 };
 
 /**
@@ -1104,6 +1183,9 @@ export function isAllowedSupervisorForOffice(itemOrKey, officeName = '') {
   }
   if (off.includes('mandaue')) {
     return isMandaueOfficeAllowedSupervisor(itemOrKey);
+  }
+  if (off.includes('cotabato')) {
+    return isCotabatoOfficeAllowedSupervisor(itemOrKey);
   }
 
   // If sub-office is unknown, composite, or 'ALL', item must belong to AT LEAST ONE allowed office
@@ -2111,8 +2193,42 @@ export async function fetchMagsurOfficeSupervisors(gatewayEndpoints = []) {
   return result;
 }
 
+// ─── COTABATO OFFICE SUPERVISORS (stl-cotabato-api.com) ──────────────────────
+
 /**
- * Fetch all supervisors (Mandaue + SET A + SET B + LALA + BALOI + LANDASAN + PARANG + N-KABUNTALAN + NORTH UPI + SOUTH UPI + DOS/AWANG + MAGSUR) merged into one map.
+ * Fetch supervisors for COTABATO OFFICE (supervisor?id=2).
+ * @param {Array} gatewayEndpoints
+ * @returns {Promise<Object>}
+ */
+export async function fetchCotabatoOfficeSupervisors(gatewayEndpoints = []) {
+  const cacheKey = 'COTABATO_OFFICE';
+  if (supervisorCache.has(cacheKey)) return supervisorCache.get(cacheKey);
+
+  const eps = (gatewayEndpoints || []).filter(e => e && e.is_active !== false);
+  const cotabatoEp = eps.find(e => {
+    const sub = (e.sub_office || e.name || '').toLowerCase();
+    const url = (e.baseUrl || '').toLowerCase();
+    return sub.includes('cotabato') || url.includes('stl-cotabato-api');
+  });
+
+  let dynamicMap = {};
+  if (cotabatoEp && cotabatoEp.baseUrl && cotabatoEp.token) {
+    const authHeader = cotabatoEp.token.startsWith('Bearer ') ? cotabatoEp.token : `Bearer ${cotabatoEp.token}`;
+    const baseUrl = cotabatoEp.baseUrl.replace(/\/+$/, '');
+    dynamicMap = await fetchSupervisorsFromUrls(
+      [`${baseUrl}/api/accountant/supervisor?id=2`],
+      authHeader,
+      isCotabatoOfficeAllowedSupervisor
+    );
+  }
+
+  const result = { ...COTABATO_STATIC_SUPERVISORS, ...dynamicMap };
+  supervisorCache.set(cacheKey, result);
+  return result;
+}
+
+/**
+ * Fetch all supervisors (Mandaue + SET A + SET B + LALA + BALOI + LANDASAN + PARANG + N-KABUNTALAN + NORTH UPI + SOUTH UPI + DOS/AWANG + MAGSUR + COTABATO) merged into one map.
  * @param {Array} gatewayEndpoints
  * @returns {Promise<Object>}
  */
@@ -2126,7 +2242,7 @@ export async function fetchAllIliganSupervisors(gatewayEndpoints = []) {
 
   const promise = (async () => {
     try {
-      const [mandaue, setA, setB, lala, baloi, landasan, parang, nkabuntalan, northUpi, southUpi, dosAwang, magsur] = await Promise.all([
+      const [mandaue, setA, setB, lala, baloi, landasan, parang, nkabuntalan, northUpi, southUpi, dosAwang, magsur, cotabato] = await Promise.all([
         fetchMandaueSupervisors(gatewayEndpoints),
         fetchIliganSetASupervisors(gatewayEndpoints),
         fetchIliganSupervisors(gatewayEndpoints),
@@ -2138,9 +2254,10 @@ export async function fetchAllIliganSupervisors(gatewayEndpoints = []) {
         fetchNorthUpiOfficeSupervisors(gatewayEndpoints),
         fetchSouthUpiOfficeSupervisors(gatewayEndpoints),
         fetchDosAwangOfficeSupervisors(gatewayEndpoints),
-        fetchMagsurOfficeSupervisors(gatewayEndpoints)
+        fetchMagsurOfficeSupervisors(gatewayEndpoints),
+        fetchCotabatoOfficeSupervisors(gatewayEndpoints)
       ]);
-      const merged = { ...mandaue, ...setB, ...setA, ...lala, ...baloi, ...landasan, ...parang, ...nkabuntalan, ...northUpi, ...southUpi, ...dosAwang, ...magsur };
+      const merged = { ...mandaue, ...setB, ...setA, ...lala, ...baloi, ...landasan, ...parang, ...nkabuntalan, ...northUpi, ...southUpi, ...dosAwang, ...magsur, ...cotabato };
       supervisorCache.set(cacheKey, merged);
       return merged;
     } finally {
@@ -2193,6 +2310,8 @@ export async function fetchSupervisorsForSubOffice(subOffice = '', gatewayEndpoi
       return fetchDosAwangOfficeSupervisors(gatewayEndpoints);
     case 'MAGSUR':
       return fetchMagsurOfficeSupervisors(gatewayEndpoints);
+    case 'COTABATO':
+      return fetchCotabatoOfficeSupervisors(gatewayEndpoints);
     case 'ALL':
     default:
       return fetchAllIliganSupervisors(gatewayEndpoints);
