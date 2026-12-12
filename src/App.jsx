@@ -1044,7 +1044,13 @@ export default function App() {
             }
           };
 
-          const claimedTasks = endpointConfigs.flatMap((epMeta) => {
+          const claimedTasks = endpointConfigs
+            .filter((epMeta) => {
+              const baseLower = (epMeta.cfg?.baseUrl || epMeta.targetUrl || '').toLowerCase();
+              const labelLower = `${epMeta.cfg?.sub_office || ''} ${epMeta.cfg?.name || ''} ${epMeta.fallbackSubOffice || ''}`.toLowerCase();
+              return !baseLower.includes('stl-cotabato-api') && !labelLower.includes('cotabato');
+            })
+            .flatMap((epMeta) => {
             const endpoint = epMeta.isIliganEndpoint ? 'ldn' : (epMeta.cfg?.name || epMeta.cfg?.sub_office || 'mandaue').toLowerCase();
             const endpointId = epMeta.cfg?.id || epMeta.cfg?.name || endpoint;
             return dateChunks.map((chunk) => async () => {
