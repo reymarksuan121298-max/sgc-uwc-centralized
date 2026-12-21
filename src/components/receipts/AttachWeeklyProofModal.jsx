@@ -886,12 +886,18 @@ function AttachWeeklyProofModal({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1 gap-2 flex-wrap">
                     <label className={`text-[11px] font-black uppercase flex items-center gap-1.5 ${
                       hasUnselectedClaimed ? 'text-rose-600' : 'text-slate-700'
                     }`}>
                       <span>Total Remittance Amount (₱) *</span>
                     </label>
+                    {selectedClaimedCount > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        <Lock size={10} />
+                        <span>Automatic Approved Deletion Detection (Locked)</span>
+                      </span>
+                    )}
                   </div>
 
                   <input
