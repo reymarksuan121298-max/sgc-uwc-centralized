@@ -267,6 +267,7 @@ function AttachWeeklyProofModal({
   batchSerialNumber,
   filteredData = [],
   claimedAdjustmentItems = [],
+  onSyncClaimedTickets,
   currentUser,
   formatDrawTime,
   onSuccess
@@ -367,6 +368,7 @@ function AttachWeeklyProofModal({
       setSenderName(currentUser?.full_name || '');
       setShowUnselectedClaimedWarning(false);
       setIsClaimedModalOpen(false);
+      onSyncClaimedTickets?.();
 
       const unremitted = filteredData.filter(i => isEligibleForRemittanceProof(i));
       const initialKeys = new Set(unremitted.map(t => getItemKey(t)));
