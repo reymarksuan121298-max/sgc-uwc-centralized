@@ -349,13 +349,12 @@ function AttachWeeklyProofModal({
     return (eligibleClaimedItems || []).reduce((sum, i) => sum + parseFloat(i.winAmount || i.win_amount || 0), 0);
   }, [eligibleClaimedItems]);
 
-  const hasUnselectedClaimed = (eligibleClaimedItems?.length || 0) > 0 && selectedClaimedKeys.size < eligibleClaimedItems.length;
+  const hasUnselectedClaimed = (eligibleClaimedItems?.length || 0) > 0 && selectedClaimedCount < eligibleClaimedItems.length;
 
   const netPayableTotal = useMemo(() => {
     const gross = parseFloat(selectedWinTotal || 0) || 0;
-    const baseDeducted = Math.max(0, gross - totalClaimedWinAmount);
-    return baseDeducted + selectedDeductionTotal;
-  }, [selectedWinTotal, totalClaimedWinAmount, selectedDeductionTotal]);
+    return gross + selectedDeductionTotal;
+  }, [selectedWinTotal, selectedDeductionTotal]);
 
   // Sync initial state cleanly when modal opens
   useEffect(() => {
@@ -374,12 +373,11 @@ function AttachWeeklyProofModal({
       setSelectedKeys(initialKeys);
 
       const targetAmount = unremitted.reduce((sum, i) => sum + parseFloat(i.winAmount ?? 0), 0);
-      const initialBaseDeducted = Math.max(0, targetAmount - totalClaimedWinAmount);
-      const initialMatchedAmount = initialBaseDeducted + selectedDeductionTotal;
+      const initialMatchedAmount = targetAmount + selectedDeductionTotal;
       setCustomRemittanceAmount(initialMatchedAmount.toFixed(2));
     }
     prevIsOpenRef.current = isOpen;
-  }, [isOpen, filteredData, currentUser, totalClaimedWinAmount, selectedDeductionTotal]);
+  }, [isOpen, filteredData, currentUser, selectedDeductionTotal]);
 
   // Toggle single ticket selection
   const handleToggleSelect = useCallback((key) => {
@@ -392,12 +390,11 @@ function AttachWeeklyProofModal({
       }
       const newItems = (targetBatch?.items || []).filter(t => next.has(getItemKey(t)));
       const newGross = newItems.reduce((sum, i) => sum + parseFloat(i.winAmount ?? 0), 0);
-      const baseDeducted = Math.max(0, newGross - totalClaimedWinAmount);
-      const newTotal = baseDeducted + selectedDeductionTotal;
+      const newTotal = newGross + selectedDeductionTotal;
       setCustomRemittanceAmount(newTotal.toFixed(2));
       return next;
     });
-  }, [targetBatch, totalClaimedWinAmount, selectedDeductionTotal]);
+  }, [targetBatch, selectedDeductionTotal]);
 
   // Toggle select all visible / batch tickets
   const handleToggleSelectAll = useCallback(() => {
@@ -410,13 +407,12 @@ function AttachWeeklyProofModal({
         return new Set();
       } else {
         const fullTotal = targetBatch.items.reduce((sum, i) => sum + parseFloat(i.winAmount ?? 0), 0);
-        const baseDeducted = Math.max(0, fullTotal - totalClaimedWinAmount);
-        const newTotal = baseDeducted + selectedDeductionTotal;
+        const newTotal = fullTotal + selectedDeductionTotal;
         setCustomRemittanceAmount(newTotal.toFixed(2));
         return new Set(visibleKeys);
       }
     });
-  }, [targetBatch, totalClaimedWinAmount, selectedDeductionTotal]);
+  }, [targetBatch, selectedDeductionTotal]);
 
   // Dynamically compute Remittance Serial Number based on sub-office and remittance date
   const effectiveBatchSrn = useMemo(() => {
